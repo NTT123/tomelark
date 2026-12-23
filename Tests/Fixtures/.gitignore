@@ -1,0 +1,3 @@
+# What the voice makes of some texts, for the tests. It is part of voice.zip. Without it, the tests of the voice are skipped.
+*
+!.gitignore

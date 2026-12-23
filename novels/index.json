@@ -1,0 +1,24 @@
+[
+  {
+    "folder": "lower-hask",
+    "title": "The Last Ferry to Lower Hask",
+    "author": "Claude",
+    "language": "en-US",
+    "genres": ["Mystery", "Friendship"],
+    "summary": "Lower Hask has been at the bottom of a lake for fifty-two years. One evening a woman with a green suitcase comes aboard Josie's ferry and asks to be taken there. She has a ticket, and it is a real one.",
+    "complete": true,
+    "cover": "cover.png",
+    "chapters": [
+      "Chapter 1: The Last Ferry",
+      "Chapter 2: Number Forty",
+      "Chapter 3: What the Lake Took",
+      "Chapter 4: A Dry Year",
+      "Chapter 5: Into the Fog",
+      "Chapter 6: The Schoolhouse",
+      "Chapter 7: The Bell",
+      "Chapter 8: Patience",
+      "Chapter 9: Forty Letters",
+      "Chapter 10: The Return Trip"
+    ]
+  }
+]

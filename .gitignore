@@ -1,0 +1,26 @@
+# Mac and Xcode
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+/Local.xcconfig
+
+# Python
+.venv/
+__pycache__/
+
+# Recordings and everything made from them. Finished voices belong into a release, not into the history.
+/training/my_recordings*/
+/training/work*/
+/voice.zip
+*.pt
+*.aif
+*.aiff
+*.flac
+*.m4a
+*.mp3
+*.ogg
+*.wav
+!/docs/sample.mp3

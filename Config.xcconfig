@@ -1,0 +1,15 @@
+// Settings that differ from person to person.
+
+// The name under the app's icon
+INFOPLIST_KEY_CFBundleDisplayName = Tomelark
+
+// The ID of the app. No two people may use the same one, so yours ends with the ID of your team.
+PRODUCT_BUNDLE_IDENTIFIER = com.example.tomelark$(DEVELOPMENT_TEAM)
+
+// Your team. Choosing it in Xcode is enough, but Xcode writes it into Tomelark.xcodeproj, and so it gets into your commits.
+// To keep it out of git, write it into a file Local.xcconfig next to this one instead, which git ignores:
+//
+//     DEVELOPMENT_TEAM = ABCDE12345
+//
+// To find the ID, choose the team in Xcode, look at `git diff`, and undo that change.
+#include? "Local.xcconfig"

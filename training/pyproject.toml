@@ -1,0 +1,31 @@
+[project]
+name = "voice"
+version = "1.0.0"
+description = "Trains a small voice from recordings and puts it into the iPhone app"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "torch==2.15.0",
+    "torchaudio==2.11.1",
+    "soundfile>=0.13",
+    "coremltools==9.0",
+    "numpy<2.4",         # coremltools 9 doesn't work with the newest ones
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+torch = { index = "pytorch", marker = "sys_platform == 'linux'" }
+torchaudio = { index = "pytorch", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B905", "E731"]
