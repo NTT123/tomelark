@@ -407,6 +407,7 @@ final class Player {
             guard let next = track.chapter.next else { return }
             feeding = .nextChapter(next)
             track = Track(try await load(next, novel))
+            await audio.trimCache()
             try Task.checkCancellation()
             feeding = .sentences
             start = 0
@@ -414,7 +415,6 @@ final class Player {
                 wanted = nil
                 moveTo(track, 0)
             }
-            await audio.trimCache()
         }
     }
 

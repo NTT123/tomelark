@@ -4,8 +4,11 @@ import Testing
 
 @testable import Tomelark
 
-/// On macOS 26, SwiftUI hears of the trackpad and of the wheel, but not of `pageUp`, which these tests use.
-private let canScroll = ProcessInfo.processInfo.operatingSystemVersion.majorVersion != 26
+/// On GitHub's Macs with macOS 26, SwiftUI hears of the trackpad and of the wheel, but not of `pageUp`, which these
+/// tests use.
+private let canScroll =
+    ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == nil
+    || ProcessInfo.processInfo.operatingSystemVersion.majorVersion != 26
 
 /// The reader in a window that nobody sees, because it is outside the screen.
 @MainActor

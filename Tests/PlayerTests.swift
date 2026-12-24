@@ -143,6 +143,40 @@ import Testing
         }
     }
 
+    /// Old sound is deleted at the end of a chapter. Whoever jumps just then still gets a whole chapter made ahead.
+    @Test(.enabled(if: Narrator.info != nil, "the voice isn't there, see README.md")) func worksAheadAfterAJump()
+        async throws
+    {
+        let novel = try await novel
+        let folder = temporaryFolder()
+        for n in 1...12_000 {  // to look through so many files takes a while
+            FileManager.default.createFile(atPath: folder.appending(path: "\(n).caf").path, contents: nil)
+        }
+        let silence = try await silentAudio(30).file(for: "", voice: .system("en-US"))
+        let made = Made()
+        let audio = SpeechAudio(
+            folder: folder,
+            narrator: { text, file, _ in
+                await made.add(text)
+                try? FileManager.default.copyItem(at: silence, to: file)
+            })
+        let player = self.player(audio, narrator: true)
+        defer { player.stop() }
+        player.play(novel, novel.chapters[0], paragraph: 5)
+        try await wait("has the end of the chapter in the queue") { player.queue.items().count == 3 }
+        try await Task.sleep(for: .milliseconds(10))
+        player.jump(to: 0)
+        player.pause()
+        let sentences = try #require(player.track).segments.map { SpokenText.from($0.speech, language: novel.language) }
+        try await wait("makes the whole chapter") { made.texts.isSuperset(of: sentences) }
+    }
+
+    /// What the narrator was asked for.
+    @MainActor private final class Made {
+        private(set) var texts: Set<String> = []
+        func add(_ text: String) { texts.insert(text) }
+    }
+
     /// The narrator makes a whole chapter without a gap, pausing doesn't stop it, and listening goes on into the next one.
     @Test(.enabled(if: Narrator.info != nil, "the voice isn't there, see README.md")) func narratorReadsAWholeChapter()
         async throws
