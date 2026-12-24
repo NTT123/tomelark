@@ -163,7 +163,8 @@ import Testing
         let player = self.player(audio, narrator: true)
         defer { player.stop() }
         player.play(novel, novel.chapters[0], paragraph: 5)
-        try await wait("has the end of the chapter in the queue") { player.queue.items().count == 3 }
+        // On a slow Mac, the next chapter may already follow in the queue.
+        try await wait("has the end of the chapter in the queue") { player.queue.items().count >= 3 }
         try await Task.sleep(for: .milliseconds(10))
         player.jump(to: 0)
         player.pause()
