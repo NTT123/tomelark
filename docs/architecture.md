@@ -46,7 +46,7 @@ A *spectrogram* is a picture of sound. It says for each *frame*, a hundredth of 
 frequencies are. The training is in Python, in [`training/`](../training/README.md), and that is also where the models are
 explained.
 
-The iPhone's *Neural Engine* runs these models about ten times as fast as its CPU. But after an installation, iOS needs a few
+The iPhone's *Neural Engine* runs these models several times as fast as its CPU. But after an installation, iOS needs a few
 minutes to prepare them for it. Until then the CPU makes the sound, and so it does whenever iOS refuses the Neural Engine. The
 comment "Running a model" in `VoiceEngine.swift` tells how they take turns.
 

@@ -57,8 +57,9 @@ so far is in the folder `work`: rename or delete that before you make another vo
 
 **What to expect.** We tried this with three volunteers from LibriTTS-R whom the voice in the releases had never heard, with
 half an hour each and without correcting a word. The new voices sound like their speakers: to a program that recognises
-people by their voices, each is about as close to its speaker as the speaker's own clips are to one another. They speak a
-little less clearly than the voice in the releases, see [below](#is-it-good). Corrected texts and more recordings should help.
+people by their voices, each is about as close to its speaker as the speaker's own clips are to one another. One speaks as
+clearly as the voice in the releases, the others a little less, see [below](#is-it-good). Corrected texts and more
+recordings should help.
 
 ## Any language, any number of speakers
 
@@ -101,7 +102,7 @@ Then train, from nothing, or with `--from` and a finished voice that speaks the 
 |---|---|---|---|
 | `uv run prepare.py my_recordings work en-US` | spectrograms and pitch of all clips | 10 seconds | 8 minutes |
 | `uv run align.py work` | finds out when every letter is spoken | 1 minute | 5 minutes |
-| `uv run train.py work` | trains the voice, `work/voice.pt` | 2 minutes, 3,000 steps | 55 minutes, 80,000 steps |
+| `uv run train.py work` | trains the voice, `work/voice.pt` | 2 minutes, 3,000 steps | 40 minutes, 50,000 steps |
 | `uv run check.py work/voice.pt` | reads some sentences and measures how steady the voice is | 10 seconds | 10 seconds |
 | `uv run export.py work/voice.pt --name "My voice"` | writes the voice into the app | 90 seconds | 90 seconds |
 
@@ -109,7 +110,9 @@ The times are from an RTX 5090 and 16 processor cores. With `--from`, the first 
 
 - **Choose who speaks:** the voice sounds like its most typical session. Try others with `--session NAME` in `speak.py` and
   `check.py`, and pass the one you like to `export.py`.
-- **Less memory:** `--frames 8000` for `train.py`, and more `--steps`.
+- **Few recordings:** use fewer `--steps`. With 3.5 hours, a voice made from nothing was as clear after 10,000 as after
+  50,000.
+- **Less memory:** `--frames 16000` for `train.py`, and more `--steps`.
 
 ## Is it good?
 
@@ -124,10 +127,10 @@ The first reads the sentences in `hard_words.txt`, English ones full of words th
 measures how much loudness, pitch and timbre change from one sentence to the next. The second counts the words that a speech
 recogniser hears differently:
 
-| | `hard_words.txt`, 242 words | 40 sentences from the novel here, 448 words |
+| | `hard_words.txt`, 242 words | the whole novel here, 7,054 words |
 |---|---|---|
-| the voice in the releases | 0 | 1.3% |
-| three voices from half an hour each | 0, 1.7% and 2.9% | 2.0%, 4.0% and 4.9% |
+| the voice in the releases | 0.4% | 0.8% |
+| three voices from half an hour each | 0%, 0.4% and 1.7% | 0.7%, 1.0% and 2.0% |
 
 A voice that had only learned to read by letters made a *surgeon* of the sergeant.
 
@@ -149,9 +152,9 @@ uv run export.py work/voice.pt --name "Speaker 1" --session 3486
 The dictionary is [CMUdict](https://github.com/cmusphinx/cmudict), without its entry for "St.", which would make every saint
 a street. The last line picks a speaker who ends sentences clearly.
 
-It reads clearly: of the 7,000 words of the novel in this project, a speech recogniser wrote 1.1% differently. A third of
-those only sound the same, such as *ferry* and *fairy*, or are spelled in another way. That novel is easy to read. Names, and
-rare words that aren't in the dictionary, are its weak point.
+It reads clearly: of the 7,000 words of the novel in this project, a speech recogniser wrote 0.8% differently. Almost half
+of those only sound the same, such as *ferry* and *fairy*, or are spelled in another way. That novel is easy to read. Names,
+and rare words that aren't in the dictionary, are its weak point.
 
 You may use it under the [MIT licence](../LICENSE), also as the start of your own voice. Its credits have to stay with it,
 and the programs here take care of that.
@@ -166,8 +169,8 @@ and the programs here take care of that.
 2. **Alignment** (`tts/aligner.py`). A small network learns which stretch of a clip belongs to which token.
 3. **The voice** (`tts/model.py`). It decides how long each token lasts, then paints the *spectrogram* of the whole sentence:
    a picture that says for each *frame*, a hundredth of a second, how loud 100 bands of frequencies are. Both use flow
-   matching: they start from random numbers and move them towards speech in 8 steps. The heavy layers look at groups of four
-   frames, which makes them light enough for a phone.
+   matching: they start from random numbers and move them towards speech in 8 steps. For the spectrogram, the voice practises
+   only these eight. The heavy layers look at groups of four frames, which makes them light enough for a phone.
 4. **The sound** (`tts/vocoder.py`). [Vocos](https://github.com/gemelo-ai/vocos), as published, turns the spectrogram into
    sound.
 
@@ -175,8 +178,8 @@ The network is also told which session a clip is from, by a vector for each of t
 high, lively and fast it is spoken (its *dials*). In the app all of this stays the same, and so do the random numbers, so
 every sentence comes out in the same voice.
 
-`export.py` writes Core ML models that the Neural Engine can run. On an iPhone 16e they make speech 126 times faster than it
-plays, also in the background; the processor alone manages 12 times.
+`export.py` writes Core ML models that the Neural Engine can run, also while the app is in the background. On an iPhone 16e
+the processor alone makes speech 12 times faster than it plays, and the Neural Engine is several times as fast as that.
 [docs/architecture.md](../docs/architecture.md) shows how the app uses them, and which parts of the code there have to match
 the ones here.
 

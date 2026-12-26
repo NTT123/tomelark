@@ -14,6 +14,7 @@ from .model import DIALS, GROUP
 from .text import FIRST_LETTER, GAP, ID, START
 
 SHORTEST, LONGEST = 1.2, 16.0  # seconds
+CHOICE = 1024  # stretches to choose from for a batch: the more, the better they fit together
 
 
 class Cutter:
@@ -96,7 +97,7 @@ class Cutter:
         is nothing to cut out."""
         rng, waiting = random.Random(seed), []
         while self.clips:
-            pieces = [self.cut(rng.choice(self.clips), rng) for _ in range(256 - len(waiting))]
+            pieces = [self.cut(rng.choice(self.clips), rng) for _ in range(CHOICE - len(waiting))]
             waiting = sorted([*waiting, *filter(None, pieces)], key=lambda x: len(x["mel"]))
             if not waiting:
                 return
@@ -125,7 +126,8 @@ def collate(pieces):
         batch["mel"][i, :f], batch["dials"][i] = piece["mel"], piece["dials"]
         batch["token_mask"][i, :k], batch["frame_mask"][i, :f] = True, True
     batch["session"] = np.array([x["session"] for x in pieces])
-    return {k: torch.from_numpy(v) for k, v in batch.items()}
+    # Pinned memory gets to the card faster, and nobody has to wait for it.
+    return {k: torch.from_numpy(v).pin_memory() for k, v in batch.items()}
 
 
 def prefetch(generators):

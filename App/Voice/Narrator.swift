@@ -39,6 +39,7 @@ actor Narrator {
 
     // MARK: One sentence after another
 
+    private let neuralEngine: Bool
     private var engine: VoiceEngine?
     private var unloading: Task<Void, Never>?
     private var busy = false
@@ -50,6 +51,9 @@ actor Narrator {
     private var restUntil = Date.distantPast
     private nonisolated static var cpuTime: Double { Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1e9 }
 
+    /// - Parameter neuralEngine: whether it may be used. Otherwise the CPU does all the work.
+    init(neuralEngine: Bool = true) { self.neuralEngine = neuralEngine }
+
     /// Loads the voice before it is needed.
     func getReady() async {
         guard let engine = try? loadedEngine() else { return }
@@ -60,10 +64,12 @@ actor Narrator {
     /// Writes the sound of a sentence to a file.
     /// - Parameter later: it isn't needed right now: other sentences go first, and the phone may rest before it.
     func render(_ text: String, to file: URL, later: Bool) async throws {
-        while later, restUntil > Date() {
-            try await Task.sleep(for: .seconds(max(0.01, restUntil.timeIntervalSinceNow)))
-        }
         await takeTurn(later: later)
+        while later, restUntil > Date() {
+            endTurn()  // what is urgent doesn't wait for the rest
+            try await Task.sleep(for: .seconds(max(0.01, restUntil.timeIntervalSinceNow)))
+            await takeTurn(later: later)
+        }
         defer { endTurn() }
         try Task.checkCancellation()
         // The same sentence may have been needed at once while this one was waiting.
@@ -97,7 +103,7 @@ actor Narrator {
     }
 
     private func loadedEngine() throws -> VoiceEngine {
-        let engine = try self.engine ?? Self.engine()
+        let engine = try self.engine ?? Self.engine(neuralEngine: neuralEngine)
         self.engine = engine
         return engine
     }

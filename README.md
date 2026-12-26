@@ -30,7 +30,7 @@ unzip -o voice.zip
 swift run
 ```
 
-`voice.zip` (59 MB) is the app's voice, an English one. `unzip` puts it into `App/Voice/Model`, and examples for the tests
+`voice.zip` (72 MB) is the app's voice, an English one. `unzip` puts it into `App/Voice/Model`, and examples for the tests
 into `Tests/Fixtures/voice`; git ignores both. Without it, the system's own voices read.
 
 If the build can't find a macro, such as `SwiftUIMacros.StateMacro`, your Mac uses Apple's command line tools instead of

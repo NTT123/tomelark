@@ -95,4 +95,29 @@ private func floats(_ name: String) throws -> [Float] {
         #expect(try await AVURLAsset(url: file).load(.duration).seconds > 1.5)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 1)  // no leftovers
     }
+
+    /// Otherwise the phone gets hot, and iOS may stop the app while it is locked. What is needed now doesn't rest.
+    @Test func restsAfterEverySentenceThatCanWait() async throws {
+        let narrator = Narrator(neuralEngine: false)
+        let folder = temporaryFolder()
+        let text = try String(contentsOf: examples.appending(path: "text.txt"), encoding: .utf8)
+        /// Has four sentences made, all asked for at once. -> seconds
+        func time(later: Bool) async throws -> Double {
+            let start = Date()
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for _ in 0..<4 {
+                    let file = folder.appending(path: "\(UUID().uuidString).caf")
+                    group.addTask { try await narrator.render(text, to: file, later: later) }
+                }
+                try await group.waitForAll()
+            }
+            return Date().timeIntervalSince(start)
+        }
+        _ = try await time(later: false)  // loads the voice
+        let before = try await time(later: false)
+        try await Task.sleep(for: .seconds(before))  // long enough for the rest after these
+        let slowly = try await time(later: true)
+        let after = try await time(later: false)
+        #expect(slowly > 1.4 * min(before, after), "\(before) and \(after) s at once, \(slowly) s for later")
+    }
 }

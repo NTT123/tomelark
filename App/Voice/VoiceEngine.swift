@@ -183,7 +183,7 @@ actor VoiceEngine {
 
     // MARK: Running a model
     //
-    // The Neural Engine is about ten times as fast as the CPU and doesn't warm the phone. But iOS has to prepare each
+    // The Neural Engine is several times as fast as the CPU and doesn't warm the phone. But iOS has to prepare each
     // model for it once after an installation. That takes up to 18 seconds, and no other model loads meanwhile. So:
     //
     // 1. The CPU makes the first two minutes of sound, and nobody has to wait in silence.

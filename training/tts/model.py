@@ -27,6 +27,7 @@ import torch.nn.functional as F
 from .audio import BANDS
 
 GROUP = 4  # frames per step of the heavy layers
+PASSES = 8  # how many steps both flows take while speaking
 DIALS = 4
 STEADY = (0.0, -0.7, -1.4, 0.2)  # how they are set while speaking: a little lower and calmer than the average
 LEAD, TAIL = 6, 34  # frames of silence before and after a sentence, at most
@@ -66,7 +67,10 @@ def start_at_zero(*layers):
 class Block(nn.Module):
     """Attention over the whole sentence, a short convolution, then a feed-forward layer. With `conditioned`, attention
     and feed-forward are also shifted and scaled by the time and the style (as in DiT, Peebles & Xie 2023). `TimeStyle`
-    works that out for all blocks together, and `own` is what this one adds to it."""
+    works that out for all blocks together, and `own` is what this one adds to it.
+
+    At first a block does nothing, because the last weights of its layers start at zero. The factors behind them have to
+    start at one: if both were zero, neither would ever learn."""
 
     def __init__(self, size, wider, width, conditioned=False, dropout=0.0):
         super().__init__()
@@ -77,8 +81,9 @@ class Block(nn.Module):
         self.conv = nn.Conv1d(size, size, width, padding=width // 2, groups=size)
         self.norm2 = nn.LayerNorm(size, elementwise_affine=not conditioned)
         self.up, self.down = nn.Linear(size, wider * size), nn.Linear(wider * size, size)
-        self.own = nn.Parameter(torch.zeros(6, size)) if conditioned else None
-        start_at_zero(self.proj, self.down, self.conv)
+        start_at_zero(self.proj, self.conv, self.down)
+        no_change = torch.tensor([0.0, 0, 1, 0, 0, 1])[:, None]  # shift, scale and factor, twice
+        self.own = nn.Parameter(no_change.repeat(1, size)) if conditioned else None
 
     def forward(self, x, mask, attend, condition=None):
         """x [batch, time, size], mask [batch, time, 1], attend [batch, 1, 1, time], condition [batch, 6, size]"""
@@ -230,7 +235,6 @@ class Voice(nn.Module):
         self.text = TextEncoder(tokens, s.text_size, s.text_layers, s.style_size, s.dropout)
         self.to_frames = nn.Linear(s.text_size, s.text_per_frame)
         self.place = nn.Linear(4, s.text_per_frame)
-        self.no_text = nn.Parameter(torch.zeros(s.text_per_frame))
         self.length = LengthFlow(s.text_size, s.length_size, s.length_layers, s.style_size)
         self.mel = MelFlow(s.text_per_frame, s.mel_size, s.mel_layers, s.frame_size, s.style_size)
 
@@ -240,7 +244,7 @@ class Voice(nn.Module):
 
     def steady_style(self, session):
         """The one style that all sentences are spoken in: the sound of one session, and the dials set for good."""
-        dials = torch.tensor([STEADY], device=self.no_text.device)
+        dials = torch.tensor([STEADY], device=self.session.weight.device)
         return self.style(torch.tensor([session], device=dials.device), dials, torch.ones_like(dials)).detach()
 
     def spread(self, text, lengths, frames):
@@ -274,14 +278,19 @@ def random_times(n, device):
     return torch.where(torch.rand(n, device=device) < 0.2, torch.rand(n, device=device), middle)
 
 
-def losses(voice, batch, forget_text=0.1, forget_style=0.15):
+def speaking_times(n, device):
+    """The eight times at which the voice paints while it speaks, all equally often. It never has to know the others."""
+    return ((torch.randperm(n, device=device) + torch.randint(PASSES, (1,), device=device)) % PASSES) / PASSES
+
+
+def losses(voice, batch, forget=0.05):
     """How far off the two flows are -> (spectrogram, lengths).
 
     The batch has ids, lengths and token_mask [batch, tokens], mel [batch, frames, 100], frame_mask, session,
-    dials. Now and then the session, a dial or the text is hidden, so that the voice can also speak without them."""
+    dials. Now and then the session or a dial is hidden, so that the voice can also speak without them."""
     n, device = len(batch["ids"]), batch["ids"].device
-    session = torch.where(torch.rand(n, device=device) < forget_style, voice.any_session, batch["session"])
-    any_known, each_known = torch.rand(n, 1, device=device) >= 0.1, torch.rand(n, DIALS, device=device) >= forget_style
+    session = torch.where(torch.rand(n, device=device) < forget, voice.any_session, batch["session"])
+    any_known, each_known = torch.rand(n, 1, device=device) >= forget, torch.rand(n, DIALS, device=device) >= forget
     style = voice.style(session, batch["dials"], (any_known & each_known).float())
     text = voice.text(batch["ids"], style, batch["token_mask"])
 
@@ -295,10 +304,8 @@ def losses(voice, batch, forget_text=0.1, forget_style=0.15):
 
     # spectrogram
     per_frame = voice.spread(text, batch["lengths"], batch["mel"].shape[1])
-    forget = (torch.rand(n, device=device) < forget_text)[:, None, None]
-    per_frame = torch.where(forget, voice.no_text.to(per_frame.dtype), per_frame)
     goal = batch["mel"]
-    noise, t = torch.randn_like(goal), random_times(n, device)
+    noise, t = torch.randn_like(goal), speaking_times(n, device)
     move = voice.mel(torch.lerp(noise, goal, t[:, None, None]), t, per_frame, style, batch["frame_mask"])
     mask = batch["frame_mask"].float()
     mel_loss = (((move - (goal - noise)) ** 2).mean(-1) * mask).sum() / mask.sum()
@@ -309,8 +316,7 @@ def losses(voice, batch, forget_text=0.1, forget_style=0.15):
 
 
 @torch.no_grad()
-def generate(voice, ids, style, passes=8, temperature=0.8, length_temperature=0.6, seed=0,
-             lengths=None, noise=None):  # fmt: skip
+def generate(voice, ids, style, temperature=0.8, length_temperature=0.6, seed=0, lengths=None, noise=None):
     """One sentence -> (its spectrogram [frames, 100], the frames of every token).
 
     temperature: how much variety; 0 would always give the same flat average. lengths, noise: given from outside instead
@@ -323,8 +329,8 @@ def generate(voice, ids, style, passes=8, temperature=0.8, length_temperature=0.
         return noise[which][: shape[0]].to(device) if noise else torch.randn(*shape, device=device, generator=generator)
 
     def flow(x, move):
-        for i in range(passes):
-            x = x + move(x, torch.full((1,), i / passes, device=device)) / passes
+        for i in range(PASSES):
+            x = x + move(x, torch.full((1,), i / PASSES, device=device)) / PASSES
         return x
 
     mask = torch.ones_like(ids, dtype=torch.bool)
@@ -361,5 +367,7 @@ def load(path, device="cpu"):
     """-> (voice, what was saved about it)"""
     about = torch.load(path, map_location="cpu", weights_only=True)  # never runs code from a stranger's file
     voice = Voice(**about.pop("args"))
-    voice.load_state_dict({k: v.float() for k, v in about.pop("weights").items()})
+    weights = about.pop("weights")
+    weights.pop("no_text", None)  # in voices of version 1.0
+    voice.load_state_dict({k: v.float() for k, v in weights.items()})
     return voice.eval().to(device), SimpleNamespace(**about)

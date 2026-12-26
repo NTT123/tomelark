@@ -35,6 +35,7 @@ import torch.nn.functional as F
 from speak import Speaker
 from tts import model
 from tts.audio import BANDS
+from tts.model import PASSES
 
 # Core ML Tools warns at length that it can't run models on Linux and doesn't know this PyTorch. Neither matters here.
 logging.getLogger("coremltools").setLevel(logging.ERROR)
@@ -53,9 +54,9 @@ def attention(q, k, v, attn_mask, dropout_p):
 class Table(nn.Module):
     """Stands in for model.TimeStyle: what it says in every pass, worked out beforehand."""
 
-    def __init__(self, time_style, style, passes):
+    def __init__(self, time_style, style):
         super().__init__()
-        rows = [time_style(torch.tensor([i / passes]), style) for i in range(passes)]
+        rows = [time_style(torch.tensor([i / PASSES]), style) for i in range(PASSES)]
         self.register_buffer("time", torch.cat([time for time, _ in rows]).detach())
         self.register_buffer("condition", torch.cat([condition.flatten(1) for _, condition in rows]).detach())
 
@@ -64,31 +65,31 @@ class Table(nn.Module):
 
 
 class TextPart(nn.Module):
-    def __init__(self, voice, style, passes):
+    def __init__(self, voice, style):
         super().__init__()
-        self.voice, self.passes = voice, passes
+        self.voice = voice
         self.register_buffer("style", style)
-        self.register_buffer("which", torch.eye(passes))
+        self.register_buffer("which", torch.eye(PASSES))
 
     def forward(self, ids, mask, x):
         """All are [1, tokens]; x is noise, which the passes turn into the lengths."""
         mask = mask > 0.5
         text = self.voice.text(ids, self.style, mask)
-        for i in range(self.passes):
-            x = x + self.voice.length(x, self.which[i : i + 1], text, self.style, mask) / self.passes
+        for i in range(PASSES):
+            x = x + self.voice.length(x, self.which[i : i + 1], text, self.style, mask) / PASSES
         return x, self.voice.to_frames(text)
 
 
 class MelPart(nn.Module):
-    def __init__(self, voice, style, passes):
+    def __init__(self, voice, style):
         super().__init__()
-        self.voice, self.passes = voice, passes
+        self.voice = voice
         self.register_buffer("style", style)
 
     def forward(self, x, text, place, mask, which):
         """x, text and place are [1, frames, ...]; which has a 1 for this pass -> x after this pass"""
         per_frame = text + self.voice.place(place)
-        return x + self.voice.mel(x, which, per_frame, self.style, mask > 0.5) / self.passes
+        return x + self.voice.mel(x, which, per_frame, self.style, mask > 0.5) / PASSES
 
 
 class SoundPart(nn.Module):
@@ -178,7 +179,6 @@ def main():
     ap.add_argument("--name", required=True, help="what the app calls it")
     ap.add_argument("--session", help="speak in the sound of this recording session, not the most typical one")
     ap.add_argument("--app", type=Path, default=Path(__file__).parent.parent, help="the folder of the Xcode project")
-    ap.add_argument("--passes", type=int, default=8)
     ap.add_argument("--temperature", type=float, default=0.8)
     ap.add_argument("--length-temperature", type=float, default=0.6)
     a = ap.parse_args()
@@ -187,22 +187,22 @@ def main():
 
     speaker = Speaker(a.voice, a.session, device="cpu")
     voice, style = speaker.voice, speaker.style
-    options = dict(passes=a.passes, temperature=a.temperature, length_temperature=a.length_temperature)
+    options = dict(temperature=a.temperature, length_temperature=a.length_temperature)
     examples = a.app / "Tests" / "Fixtures" / "voice"
     examples.mkdir(parents=True, exist_ok=True)
     write_sound_example(speaker, examples, options)
     write_text_examples(speaker.tokenizer, examples / "texts.json")
 
     F.scaled_dot_product_attention = attention
-    voice.length.time = Table(voice.length.time, style, a.passes)
-    voice.mel.time = Table(voice.mel.time, style, a.passes)
+    voice.length.time = Table(voice.length.time, style)
+    voice.mel.time = Table(voice.mel.time, style)
 
     def text_inputs(n):
         whole = torch.ones(1, n, dtype=torch.int32)
         return dict(ids=whole, mask=torch.ones(1, n), noise=torch.randn(1, n))
 
     def mel_inputs(n):
-        first = F.one_hot(torch.tensor([0]), a.passes).float()
+        first = F.one_hot(torch.tensor([0]), PASSES).float()
         size = voice.to_frames.out_features
         numbers = dict(mel=torch.randn(1, n, BANDS), text=torch.randn(1, n, size), place=torch.rand(1, n, 4))
         return numbers | {"mask": torch.ones(1, n), "pass": first}
@@ -210,15 +210,15 @@ def main():
     def sound_inputs(n):
         return dict(mel=torch.randn(1, n, BANDS), mask=torch.ones(1, n))
 
-    text = TextPart(voice, style, a.passes)
-    mel = MelPart(voice, style, a.passes)
+    text = TextPart(voice, style)
+    mel = MelPart(voice, style)
     sound = SoundPart(speaker.vocoder, speaker.mean, speaker.std)
     convert(text, out / "VoiceText.mlpackage", TOKENS, text_inputs, ["lengths", "vectors"])
     convert(mel, out / "VoiceMel.mlpackage", FRAMES, mel_inputs, ["next"])
     convert(sound, out / "VoiceSound.mlpackage", FRAMES, sound_inputs, ["spectrum"])
 
     # The names are those of VoiceEngine.Info in the app.
-    about = dict(name=a.name, passes=a.passes, temperature=a.temperature, lengthTemperature=a.length_temperature)
+    about = dict(name=a.name, passes=PASSES, temperature=a.temperature, lengthTemperature=a.length_temperature)
     about |= speaker.tokenizer.about()
     lines = sorted(" ".join([word, *sounds]).encode() for word, sounds in about.pop("words").items())
     (out / "pronunciations.txt").unlink(missing_ok=True)
